@@ -1,44 +1,43 @@
-import express from 'express';
-import dotenv from 'dotenv';
-import cors from 'cors';
-import path from 'path';
-import fs from 'fs';
-import { fileURLToPath } from 'url';
-
+import mongoose from 'mongoose';
+import app from './app.js';
 import connectDB from './config/db.js';
-import videoRoutes from './routes/videoRoutes.js';
-import authRoutes from './routes/authRoutes.js';
-import userRoutes from './routes/userRoutes.js';
-import channelRoutes from './routes/channelRoutes.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const startServer = async () => {
+  await connectDB();
 
-dotenv.config({ path: path.join(__dirname, '.env') });
-connectDB();
+  const port = Number(process.env.PORT || 5000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('PORT must be a valid TCP port');
+  }
+  const server = app.listen(port, () => {
+    console.log(`Server running on port ${port}`);
+  });
 
-const app = express();
+  let isShuttingDown = false;
+  const shutdown = () => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
 
-app.use(
-  cors({
-    origin: [
-      'http://localhost:5173',
-      'https://my-tube-two-xi.vercel.app',
-    ],
-  })
-);
+    server.close(async (error) => {
+      if (error) {
+        console.error('Failed to close HTTP server:', error);
+        process.exitCode = 1;
+      }
 
-app.use(express.json());
+      try {
+        await mongoose.disconnect();
+      } catch (disconnectError) {
+        console.error('Failed to disconnect from MongoDB:', disconnectError);
+        process.exitCode = 1;
+      }
+    });
+  };
 
-const uploadsDir = path.join(__dirname, 'uploads');
-fs.mkdirSync(uploadsDir, { recursive: true });
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+};
 
-app.use('/uploads', express.static(uploadsDir));
-
-app.use('/api/videos', videoRoutes);
-app.use('/api/auth', authRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/channels', channelRoutes);
-
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+startServer().catch((error) => {
+  console.error('Failed to start server:', error);
+  process.exitCode = 1;
+});

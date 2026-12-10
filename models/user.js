@@ -3,9 +3,32 @@ import bcrypt from "bcryptjs";
 
 const userSchema = new mongoose.Schema(
   {
-    username: { type: String, required: true, unique: true, trim: true },
-    email: { type: String, required: true, unique: true, trim: true, lowercase: true },
-    password: { type: String, required: true },
+    username: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      minlength: 3,
+      maxlength: 30,
+    },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      lowercase: true,
+      maxlength: 254,
+    },
+    password: { type: String, required: true, minlength: 8 },
+    channelName: { type: String, trim: true, maxlength: 80, default: "" },
+    channelDescription: { type: String, trim: true, maxlength: 1000, default: "" },
+    profilePicture: { type: String, trim: true, maxlength: 2048, default: "" },
+    subscriptions: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    watchHistory: [{
+      video: { type: mongoose.Schema.Types.ObjectId, ref: "Video" },
+      watchedAt: { type: Date, default: Date.now },
+    }],
+    watchLater: [{ type: mongoose.Schema.Types.ObjectId, ref: "Video" }],
   },
   { timestamps: true }
 );

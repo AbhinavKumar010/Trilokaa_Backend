@@ -36,11 +36,13 @@ const channelSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+      maxlength: 2800000,
     },
     bannerImage: {
       type: String,
       trim: true,
       default: '',
+      maxlength: 2800000,
     },
     // Verification should be granted by trusted admin logic, not user edits.
     isVerified: {
