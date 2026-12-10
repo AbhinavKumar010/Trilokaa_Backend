@@ -1,7 +1,8 @@
 import Video from "../models/video.js";
 import User from "../models/user.js";
 import mongoose from "mongoose";
-import { storeUploadedVideo } from "../config/storage.js";
+import { promises as fs } from "node:fs";
+import { storeUploadedThumbnail, storeUploadedVideo } from "../config/storage.js";
 import { getPrivateChannelOwnerIds } from "../utils/channelVisibility.js";
 
 const serializeVideo = (video, userId) => {
@@ -104,14 +105,27 @@ export const getVideoById = async (req, res) => {
 };
 
 export const uploadVideo = async (req, res) => {
+  const uploadedFiles = [
+    ...(req.files?.video || []),
+    ...(req.files?.thumbnail || []),
+  ];
+
   try {
-    if (!req.file) {
+    const videoFile = req.files?.video?.[0];
+    const thumbnailFile = req.files?.thumbnail?.[0];
+    if (!videoFile) {
+      await Promise.all(uploadedFiles.map((file) => fs.rm(file.path, { force: true })));
       return res.status(400).json({ message: "Please upload a valid video file" });
     }
 
     const title = typeof req.body.title === "string" ? req.body.title.trim() : "";
     if (!title || title.length > 100) {
+      await Promise.all(uploadedFiles.map((file) => fs.rm(file.path, { force: true })));
       return res.status(400).json({ message: "Title is required and must be 100 characters or fewer" });
+    }
+    if (thumbnailFile && thumbnailFile.size > 5 * 1024 * 1024) {
+      await Promise.all(uploadedFiles.map((file) => fs.rm(file.path, { force: true })));
+      return res.status(400).json({ message: "Thumbnail images must be 5 MB or smaller" });
     }
     const description = typeof req.body.description === "string"
       ? req.body.description.trim()
@@ -123,11 +137,14 @@ export const uploadVideo = async (req, res) => {
       ? req.body.tags.split(",").map((tag) => tag.trim()).filter(Boolean)
       : [];
     if (description.length > 5000 || category.length > 50 || tags.length > 20 || tags.some((tag) => tag.length > 50)) {
+      await Promise.all(uploadedFiles.map((file) => fs.rm(file.path, { force: true })));
       return res.status(400).json({ message: "Video description, category, or tags exceed their allowed limits" });
     }
 
-    const { videoUrl } = await storeUploadedVideo(req.file);
-    const thumbnailUrl = req.body.thumbnailUrl || "";
+    const { videoUrl } = await storeUploadedVideo(videoFile);
+    const { thumbnailUrl = "" } = thumbnailFile
+      ? await storeUploadedThumbnail(thumbnailFile)
+      : {};
 
     const newVideo = new Video({
       title,
@@ -144,6 +161,7 @@ export const uploadVideo = async (req, res) => {
     const savedVideo = await newVideo.save();
     res.status(201).json(savedVideo);
   } catch (error) {
+    await Promise.all(uploadedFiles.map((file) => fs.rm(file.path, { force: true })));
     console.error("Upload video error:", error);
     res.status(error.status || 500).json({
       message: error.status === 503

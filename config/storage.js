@@ -15,20 +15,20 @@ export const isPersistentStorageConfigured = () => {
   return Boolean(bucket && publicUrl);
 };
 
-export const storeUploadedVideo = async (file) => {
+const storeUploadedMedia = async (file, folder, urlField) => {
   const { bucket, publicUrl, endpoint, region } = getStorageConfig();
   if (!bucket || !publicUrl) {
     if (process.env.NODE_ENV === 'production') {
       await fs.rm(file.path, { force: true });
-      const error = new Error('Persistent video storage is not configured');
+      const error = new Error('Persistent media storage is not configured');
       error.status = 503;
       throw error;
     }
 
-    return { videoUrl: `/uploads/${file.filename}` };
+    return { [urlField]: `/uploads/${file.filename}` };
   }
 
-  const key = `videos/${file.filename}`;
+  const key = `${folder}/${file.filename}`;
   try {
     if (!s3Client) {
       s3Client = new S3Client({
@@ -49,5 +49,11 @@ export const storeUploadedVideo = async (file) => {
   }
 
   const encodedKey = key.split('/').map(encodeURIComponent).join('/');
-  return { videoUrl: `${publicUrl}/${encodedKey}` };
+  return { [urlField]: `${publicUrl}/${encodedKey}` };
 };
+
+export const storeUploadedVideo = (file) =>
+  storeUploadedMedia(file, 'videos', 'videoUrl');
+
+export const storeUploadedThumbnail = (file) =>
+  storeUploadedMedia(file, 'thumbnails', 'thumbnailUrl');

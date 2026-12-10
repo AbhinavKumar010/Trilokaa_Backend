@@ -27,13 +27,18 @@ const storage = multer.diskStorage({
 const upload = multer({
   storage,
   fileFilter: (req, file, cb) => {
-    if (!file.mimetype.startsWith("video/")) {
-      return cb(null, false);
+    const isVideo = file.fieldname === "video" && file.mimetype.startsWith("video/");
+    const isThumbnail = file.fieldname === "thumbnail" && file.mimetype.startsWith("image/");
+    if (!isVideo && !isThumbnail) {
+      const error = new Error("Upload a valid video and image thumbnail");
+      error.status = 400;
+      return cb(error);
     }
     return cb(null, true);
   },
   limits: {
     fileSize: 100 * 1024 * 1024,
+    files: 2,
   },
 });
 
@@ -41,6 +46,14 @@ router.get("/", optionalAuth, getVideos);
 router.get("/:id", optionalAuth, getVideoById);
 router.post("/:id/like", requireAuth, likeVideo);
 router.post("/:id/dislike", requireAuth, dislikeVideo);
-router.post("/", requireAuth, upload.single("video"), uploadVideo);
+router.post(
+  "/",
+  requireAuth,
+  upload.fields([
+    { name: "video", maxCount: 1 },
+    { name: "thumbnail", maxCount: 1 },
+  ]),
+  uploadVideo
+);
 
 export default router;
